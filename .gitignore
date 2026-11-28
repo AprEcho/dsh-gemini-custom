@@ -1,0 +1,6 @@
+node_modules/
+*.log
+
+# 本地运行时数据（含 API 密钥与个人端点，不入库）
+gemini-providers.json
+image-models.json

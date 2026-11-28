@@ -1,0 +1,20 @@
+# DeepSeek Harness 插件挂载补丁：dsh-gemini-custom
+- insert:
+    - id: gemini-custom
+      name: 'dsh-gemini-custom'
+      config:
+        proxyURL: ''
+        providers: {}
+        audioTool:
+          enabled: true
+          model: gemini-2.5-flash
+          prompt: "请转写这段音频并简要总结其内容。"
+          maxBytes: 20971520
+          allowedRoots: []
+          timeoutMs: 120000
+        imageGeneration:
+          models: []
+          responseModalities:
+            - TEXT
+            - IMAGE
+          maxImageBytes: 20971520

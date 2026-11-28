@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Gemini Custom Provider",
+    "description": "Standalone custom Gemini endpoint adapter with native image generation, direct audio input tool, and a dedicated settings panel."
+  }
+}
