@@ -54,7 +54,8 @@ window.__ModuleLoader__.load({
       addModel: 'Add model',
       removeModel: 'Delete model',
       expandModel: 'Model options',
-      reorderModel: 'Model item',
+      reorderModel: 'Reorder model',
+      reorderModelHelp: 'Drag to reorder, or use the up and down arrow keys.',
       modelId: 'Model ID',
       modelName: 'Display name',
       modelNamePlaceholder: 'Uses the model ID when empty',
@@ -133,7 +134,8 @@ window.__ModuleLoader__.load({
       addModel: '添加模型',
       removeModel: '删除模型',
       expandModel: '模型选项',
-      reorderModel: '模型条目',
+      reorderModel: '调整模型顺序',
+      reorderModelHelp: '拖动排序，或使用上下方向键调整顺序。',
       modelId: '模型 ID',
       modelName: '显示名称',
       modelNamePlaceholder: '留空时使用模型 ID',
@@ -346,6 +348,7 @@ window.__ModuleLoader__.load({
         })
       }
       function closeEditor() {
+        clearDrag()
         if (editing) putDraft(editing, null)
         setEditing('')
         setCandidates(null)
@@ -386,6 +389,21 @@ window.__ModuleLoader__.load({
       var busy = busyS[0]
       var setBusy = busyS[1]
 
+      var dragIdxRef = React.useRef(-1)
+      var dragIdxS = React.useState(-1)
+      var dragIdx = dragIdxS[0]
+      var setDragIdx = dragIdxS[1]
+
+      var dropTargetS = React.useState(null)
+      var dropTarget = dropTargetS[0]
+      var setDropTarget = dropTargetS[1]
+
+      function clearDrag() {
+        dragIdxRef.current = -1
+        setDragIdx(-1)
+        setDropTarget(null)
+      }
+
       function reload() {
         return request('providers').then(function (j) {
           setData({
@@ -404,6 +422,7 @@ window.__ModuleLoader__.load({
       var ids = Object.keys(providers)
 
       function startNew() {
+        clearDrag()
         setEditing('__new__')
         putDraft('__new__', {
           id: '', displayName: '', baseURL: '', proxyURL: '', apiKey: '', models: [],
@@ -416,6 +435,7 @@ window.__ModuleLoader__.load({
       }
 
       function startEdit(id) {
+        clearDrag()
         var p = providers[id] || {}
         setEditing(id)
         putDraft(id, {
@@ -458,12 +478,36 @@ window.__ModuleLoader__.load({
       }
 
       function removeModel(index) {
+        clearDrag()
         var cur = draftOf(editing)
         if (!cur) return
         var models = (cur.models || []).slice()
         models.splice(index, 1)
         patch({ models: models })
         setOpenList([])
+      }
+
+      function moveModel(from, to) {
+        var cur = draftOf(editing)
+        if (!cur) return
+        var models = (cur.models || []).slice()
+        if (from === to || from < 0 || to < 0 || from >= models.length || to >= models.length) return
+        var moved = models.splice(from, 1)[0]
+        models.splice(to, 0, moved)
+        patch({ models: models })
+        setOpenList(function (prev) {
+          return prev.map(function (i) {
+            if (i === from) return to
+            if (from < to && i > from && i <= to) return i - 1
+            if (from > to && i >= to && i < from) return i + 1
+            return i
+          })
+        })
+      }
+
+      function rowDropHalf(event) {
+        var rect = event.currentTarget.getBoundingClientRect()
+        return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
       }
 
       function fetchModels() {
@@ -517,6 +561,7 @@ window.__ModuleLoader__.load({
             input: input
           }
         })
+        clearDrag()
         patch({ models: next })
         setCandidates(null)
         setPicked([])
@@ -721,16 +766,68 @@ window.__ModuleLoader__.load({
           var imageOn = cleanMid ? images.indexOf(cleanMid) >= 0 : false
           var inputList = Array.isArray(m.input) && m.input.length > 0 ? m.input : ['text', 'image']
           var imageInputOn = inputList.indexOf('image') >= 0
-          return jsx.jsxs('div', { className: cls('modelEntry'), children: [
+          return jsx.jsxs('div', {
+            className: cls('modelEntry'),
+            'data-dragging': dragIdx === index ? '' : undefined,
+            'data-drop-target': dragIdx !== index && dropTarget && dropTarget.index === index ? dropTarget.half : undefined,
+            onDragOver: function (e) {
+              if (dragIdxRef.current < 0 || busy) return
+              e.preventDefault()
+              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+              var half = rowDropHalf(e)
+              setDropTarget(function (prev) {
+                return prev && prev.index === index && prev.half === half ? prev : { index: index, half: half }
+              })
+            },
+            onDragLeave: function (e) {
+              if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return
+              setDropTarget(function (prev) {
+                return prev && prev.index === index ? null : prev
+              })
+            },
+            onDrop: function (e) {
+              var from = dragIdxRef.current
+              if (from < 0 || busy) return
+              e.preventDefault()
+              var half = rowDropHalf(e)
+              var insertion = index + (half === 'after' ? 1 : 0)
+              var to = insertion > from ? insertion - 1 : insertion
+              moveModel(from, to)
+              clearDrag()
+            },
+            children: [
             jsx.jsxs('div', {
               className: cls('modelRow'),
               'data-expanded': open ? '' : undefined,
               children: [
                 jsx.jsx('button', {
                   type: 'button',
-                  tabIndex: -1,
-                  'aria-label': t('reorderModel'),
+                  title: t('reorderModelHelp'),
+                  'aria-label': t('reorderModel') + ' ' + String(index + 1),
+                  'aria-keyshortcuts': 'ArrowUp ArrowDown',
+                  'aria-description': t('reorderModelHelp'),
                   className: cls('iconButton') + ' ' + cls('modelDragHandle'),
+                  disabled: Boolean(busy),
+                  draggable: !busy,
+                  onDragStart: function (e) {
+                    dragIdxRef.current = index
+                    if (e.dataTransfer) {
+                      e.dataTransfer.effectAllowed = 'move'
+                      try { e.dataTransfer.setData('text/plain', String(index)) } catch (err) { /* ignore */ }
+                      var rowEl = e.currentTarget.closest('.' + cls('modelEntry'))
+                      if (rowEl && typeof e.dataTransfer.setDragImage === 'function') {
+                        e.dataTransfer.setDragImage(rowEl, 16, 16)
+                      }
+                    }
+                    setDragIdx(index)
+                  },
+                  onDragEnd: clearDrag,
+                  onKeyDown: function (e) {
+                    if (busy || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    moveModel(index, index + (e.key === 'ArrowUp' ? -1 : 1))
+                  },
                   children: jsx.jsx(IconDrag, { size: 14 })
                 }),
                 jsx.jsx('input', {
