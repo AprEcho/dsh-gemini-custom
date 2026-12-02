@@ -65,7 +65,6 @@ window.__ModuleLoader__.load({
       text: 'Text',
       image: 'Image',
       audio: 'Audio',
-      toolMultimodal: 'Tool multimodal',
       imageGen: 'Image generation',
       save: 'Save',
       saving: 'Saving…',
@@ -147,7 +146,6 @@ window.__ModuleLoader__.load({
       text: '文本',
       image: '图片',
       audio: '音频',
-      toolMultimodal: '工具多模态',
       imageGen: '原生生图',
       save: '保存',
       saving: '保存中…',
@@ -438,8 +436,6 @@ window.__ModuleLoader__.load({
         setMsg('')
       }
 
-      var GEMINI_3_PLUS_RE = /gemini-(?:[3-9]|\d{2,})(?:\.\d+)?/i
-
       function startEdit(id) {
         clearDrag()
         var p = providers[id] || {}
@@ -457,9 +453,7 @@ window.__ModuleLoader__.load({
               contextWindow: m.contextWindow || 1048576,
               maxTokens: m.maxTokens || 8192,
               input: Array.isArray(m.input) && m.input.length > 0 ? m.input.slice() : ['text', 'image'],
-              audioInput: m.audioInput !== false,
-              multimodalFunctionResponse: typeof m.multimodalFunctionResponse === 'boolean'
-                ? m.multimodalFunctionResponse : undefined
+              audioInput: m.audioInput !== false
             }
           }),
           retryPolicy: Object.assign(
@@ -568,9 +562,7 @@ window.__ModuleLoader__.load({
             contextWindow: (prev && prev.contextWindow) || hit.contextWindow || 1048576,
             maxTokens: (prev && prev.maxTokens) || hit.maxTokens || 8192,
             input: input,
-            audioInput: prev ? prev.audioInput !== false : true,
-            multimodalFunctionResponse: prev && typeof prev.multimodalFunctionResponse === 'boolean'
-              ? prev.multimodalFunctionResponse : undefined
+            audioInput: prev ? prev.audioInput !== false : true
           }
         })
         clearDrag()
@@ -618,18 +610,14 @@ window.__ModuleLoader__.load({
           if (!mid) continue
           if (seenIds[mid]) { setMsg(t('errDuplicateModel', { id: mid })); return }
           seenIds[mid] = true
-          var modelPayload = {
+          models.push({
             id: mid,
             name: String((m && m.name) || mid).trim(),
             contextWindow: Number(m.contextWindow) || 1048576,
             maxTokens: Number(m.maxTokens) || 8192,
             input: Array.isArray(m && m.input) && m.input.length > 0 ? m.input.slice() : ['text', 'image'],
             audioInput: m.audioInput !== false
-          }
-          if (typeof m.multimodalFunctionResponse === 'boolean') {
-            modelPayload.multimodalFunctionResponse = m.multimodalFunctionResponse
-          }
-          models.push(modelPayload)
+          })
         }
 
         setBusy('save')
@@ -784,8 +772,6 @@ window.__ModuleLoader__.load({
           var inputList = Array.isArray(m.input) && m.input.length > 0 ? m.input : ['text', 'image']
           var imageInputOn = inputList.indexOf('image') >= 0
           var audioInputOn = m.audioInput !== false
-          var toolMultimodalOn = typeof m.multimodalFunctionResponse === 'boolean'
-            ? m.multimodalFunctionResponse : GEMINI_3_PLUS_RE.test(cleanMid)
           return jsx.jsxs('div', {
             className: cls('modelEntry'),
             'data-dragging': dragIdx === index ? '' : undefined,
@@ -912,13 +898,6 @@ window.__ModuleLoader__.load({
                     checked: audioInputOn,
                     onChange: function (on) {
                       patchModel(index, { audioInput: on })
-                    }
-                  }),
-                  jsx.jsx(Checkbox, {
-                    label: t('toolMultimodal'),
-                    checked: toolMultimodalOn,
-                    onChange: function (on) {
-                      patchModel(index, { multimodalFunctionResponse: on })
                     }
                   }),
                   jsx.jsx(Checkbox, {
